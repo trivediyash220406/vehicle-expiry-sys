@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard — Vehicle Expiry System</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<button class="hamburger" onclick="toggleSidebar()" title="Menu">☰</button>
+<div class="sidebar-overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">🚔</div>
+    <h1>Vehicle Expiry<br>Enforcement System</h1>
+    <small>Traffic Authority Portal</small>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-label">Main</div>
+    <a href="/" class="nav-link"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/vehicles" class="nav-link"><span class="nav-icon">🚗</span> Vehicles</a>
+    <a href="/challans" class="nav-link"><span class="nav-icon">📋</span> Challans</a>
+    <a href="/camera" class="nav-link"><span class="nav-icon">📷</span> Live Camera</a>
+    <div class="nav-label">Quick Links</div>
+    <a href="/docs" class="nav-link" target="_blank"><span class="nav-icon">📖</span> API Docs</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="status-pill"><div class="dot"></div> System Online</div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <h2>📊 Dashboard</h2>
+    <div class="topbar-right">
+      <span id="today-date" style="font-size:12px;color:var(--text-muted)"></span>
+      <a href="/camera" class="btn btn-primary btn-sm">📷 Live Camera</a>
+    </div>
+  </div>
+
+  <div class="page">
+
+    <!-- Stats row 1 -->
+    <div class="stats-grid">
+      <div class="stat-card s-blue">
+        <div class="stat-icon">🚗</div>
+        <div class="stat-info"><div class="stat-val" id="s-total">—</div><div class="stat-lbl">Total Vehicles</div></div>
+      </div>
+      <div class="stat-card s-green">
+        <div class="stat-icon">✅</div>
+        <div class="stat-info"><div class="stat-val" id="s-valid">—</div><div class="stat-lbl">Valid Registrations</div></div>
+      </div>
+      <div class="stat-card s-red">
+        <div class="stat-icon">❌</div>
+        <div class="stat-info"><div class="stat-val" id="s-expired">—</div><div class="stat-lbl">Expired Vehicles</div></div>
+      </div>
+      <div class="stat-card s-yellow">
+        <div class="stat-icon">⏰</div>
+        <div class="stat-info"><div class="stat-val" id="s-expiring">—</div><div class="stat-lbl">Expiring in 30 Days</div></div>
+      </div>
+      <div class="stat-card s-purple">
+        <div class="stat-icon">📋</div>
+        <div class="stat-info"><div class="stat-val" id="s-today">—</div><div class="stat-lbl">Challans Today</div></div>
+      </div>
+      <div class="stat-card s-teal">
+        <div class="stat-icon">💰</div>
+        <div class="stat-info"><div class="stat-val" id="s-pending">—</div><div class="stat-lbl">Fine Pending</div></div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h3>📈 Challans This Week</h3>
+          <a href="/challans" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="card-body"><canvas id="chart-bar" height="90"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3>🥧 Vehicle Status</h3>
+          <span id="pie-legend" style="font-size:12px;color:var(--text-muted)"></span>
+        </div>
+        <div class="card-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px">
+          <canvas id="chart-pie" height="160" width="160"></canvas>
+          <!-- Fine summary row -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%">
+            <div style="background:#dcfce7;border-radius:10px;padding:12px;text-align:center">
+              <div style="font-size:11px;color:#059669;font-weight:700;text-transform:uppercase;letter-spacing:.5px">Collected</div>
+              <div style="font-size:18px;font-weight:800;color:#065f46;margin-top:4px" id="pie-collected">—</div>
+            </div>
+            <div style="background:#fee2e2;border-radius:10px;padding:12px;text-align:center">
+              <div style="font-size:11px;color:#dc2626;font-weight:700;text-transform:uppercase;letter-spacing:.5px">Pending</div>
+              <div style="font-size:18px;font-weight:800;color:#991b1b;margin-top:4px" id="pie-pending">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom row -->
+    <div class="grid-eq">
+      <div class="card">
+        <div class="card-head">
+          <h3>🕐 Recent Challans</h3>
+          <a href="/challans" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Plate</th><th>Owner</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody id="recent-challans"><tr><td colspan="5" class="empty"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>⚠️ Expiring Soon</h3>
+          <a href="/vehicles?expired_only=false" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Plate</th><th>Owner</th><th>Expires In</th></tr></thead>
+            <tbody id="expiring-soon"><tr><td colspan="3" class="empty"><div class="spinner" style="margin:auto"></div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/static/js/api.js"></script>
+<script>
+document.getElementById('today-date').textContent =
+  new Date().toLocaleDateString('en-IN', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+
+let barChart, pieChart;
+
+async function loadStats() {
+  const s = await API.get('/stats/summary');
+  document.getElementById('s-total').textContent    = s.total_vehicles;
+  document.getElementById('s-valid').textContent    = s.valid_vehicles;
+  document.getElementById('s-expired').textContent  = s.expired_vehicles;
+  document.getElementById('s-expiring').textContent = s.expiring_soon;
+  document.getElementById('s-today').textContent    = s.challans_today;
+  document.getElementById('s-pending').textContent  = fmt_money(s.fine_pending);
+  document.getElementById('pie-collected').textContent = fmt_money(s.fine_collected);
+  document.getElementById('pie-pending').textContent   = fmt_money(s.fine_pending);
+
+  const pieData = {
+    labels: ['Valid', 'Expired'],
+    datasets: [{
+      data: [s.valid_vehicles, s.expired_vehicles],
+      backgroundColor: ['#10b981', '#ef4444'],
+      borderWidth: 0,
+    }]
+  };
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(document.getElementById('chart-pie'), {
+    type: 'doughnut',
+    data: pieData,
+    options: {
+      plugins: { legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 12 } } } },
+      cutout: '68%',
+    }
+  });
+  document.getElementById('pie-legend').textContent =
+    s.total_vehicles ? Math.round(s.valid_vehicles / s.total_vehicles * 100) + '% valid' : '';
+}
+
+async function loadBarChart() {
+  const days = await API.get('/stats/challans-per-day?days=7');
+  const labels = days.map(d => {
+    const [y, m, day] = d.date.split('-').map(Number);
+    return new Date(y, m - 1, day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
+  });
+  if (barChart) barChart.destroy();
+  barChart = new Chart(document.getElementById('chart-bar'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Challans',
+        data: days.map(d => d.count),
+        backgroundColor: days.map(d => d.count > 0 ? '#4f46e5' : '#e0e7ff'),
+        borderRadius: 7,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { stepSize: 1, font: { family: 'Inter' } }, grid: { color: '#f1f5f9' } },
+        x: { ticks: { font: { family: 'Inter', size: 11 } }, grid: { display: false } },
+      }
+    }
+  });
+}
+
+async function loadRecentChallans() {
+  const rows = await API.get('/challans/?limit=8');
+  const tbody = document.getElementById('recent-challans');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5"><div class="empty"><div class="ico">📋</div><p>No challans yet</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(c => `
+    <tr>
+      <td><span class="plate">${c.plate_number}</span></td>
+      <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.owner_name}</td>
+      <td style="white-space:nowrap;font-size:12.5px">${fmt_date(c.issue_date)}</td>
+      <td class="money" style="white-space:nowrap">${fmt_money(c.amount)}</td>
+      <td>${paid_badge(c.paid)}</td>
+    </tr>`).join('');
+}
+
+async function loadExpiringSoon() {
+  const rows = await API.get('/stats/expiring-soon?days=30');
+  const tbody = document.getElementById('expiring-soon');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="3"><div class="empty"><div class="ico">✅</div><p>None expiring in 30 days</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(v => `
+    <tr>
+      <td><span class="plate">${v.plate_number}</span></td>
+      <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.owner_name}</td>
+      <td>${days_badge(v.days_left)}</td>
+    </tr>`).join('');
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('overlay').classList.toggle('open');
+}
+
+async function loadAll() {
+  try { await Promise.all([loadStats(), loadBarChart(), loadRecentChallans(), loadExpiringSoon()]); }
+  catch(e) { toast('Failed to load data: ' + e.message, 'err'); }
+}
+
+loadAll();
+setInterval(loadAll, 30000);
+</script>
+</body>
+</html>

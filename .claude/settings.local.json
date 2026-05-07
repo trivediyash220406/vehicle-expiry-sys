@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s http://localhost:8000/api/stats/summary)",
+      "Bash(curl -s \"http://localhost:8000/api/vehicles/?limit=3\")",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(f'Vehicles in DB: {len\\(d\\)}'\\)\")"
+    ]
+  }
+}

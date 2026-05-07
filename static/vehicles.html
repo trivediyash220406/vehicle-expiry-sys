@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vehicles — Vehicle Expiry System</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<button class="hamburger" onclick="toggleSidebar()" title="Menu">☰</button>
+<div class="sidebar-overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">🚔</div>
+    <h1>Vehicle Expiry<br>Enforcement System</h1>
+    <small>Traffic Authority Portal</small>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-label">Main</div>
+    <a href="/" class="nav-link"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/vehicles" class="nav-link"><span class="nav-icon">🚗</span> Vehicles</a>
+    <a href="/challans" class="nav-link"><span class="nav-icon">📋</span> Challans</a>
+    <a href="/camera" class="nav-link"><span class="nav-icon">📷</span> Live Camera</a>
+    <div class="nav-label">Quick Links</div>
+    <a href="/docs" class="nav-link" target="_blank"><span class="nav-icon">📖</span> API Docs</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="status-pill"><div class="dot"></div> System Online</div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <h2>🚗 Vehicle Registry</h2>
+    <div class="topbar-right">
+      <button class="btn btn-outline btn-sm" onclick="exportCSV()">⬇ Export</button>
+      <button class="btn btn-primary" onclick="openAddModal()">+ Add Vehicle</button>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="card">
+      <div class="card-head">
+        <h3>All Registered Vehicles</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-sub)">
+            <input type="checkbox" id="expired-only" onchange="loadVehicles()"> Expired only
+          </label>
+          <span id="total-count" class="badge b-blue">—</span>
+        </div>
+      </div>
+      <div class="card-body" style="padding-bottom:0">
+        <div class="search-bar">
+          <div class="search-wrap">
+            <span class="search-ico">🔍</span>
+            <input class="form-control" id="search" placeholder="Search by plate or owner name…" oninput="debounce(loadVehicles, 400)()">
+          </div>
+          <button class="btn btn-outline" onclick="loadVehicles()">Search</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Plate Number</th><th>Owner</th><th>Phone</th>
+              <th>Type</th><th>Expiry Date</th><th>Status</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="vehicles-tbody">
+            <tr><td colspan="7"><div class="empty"><div class="spinner" style="margin:auto"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="modal-bg" id="vehicle-modal">
+  <div class="modal">
+    <div class="modal-hd">
+      <h3 id="modal-title">Add Vehicle</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <form id="vehicle-form" onsubmit="saveVehicle(event)">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Plate Number *</label>
+          <input class="form-control" id="f-plate" placeholder="e.g. MH12AB1234" required
+                 style="font-family:'Courier New',monospace;font-weight:700;letter-spacing:1.5px;text-transform:uppercase">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Vehicle Type</label>
+          <select class="form-control" id="f-type">
+            <option>Car</option><option>Motorcycle</option><option>Truck</option>
+            <option>Bus</option><option>Auto Rickshaw</option><option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Owner Full Name *</label>
+        <input class="form-control" id="f-name" placeholder="e.g. Rahul Sharma" required>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Email *</label>
+          <input class="form-control" id="f-email" type="email" placeholder="owner@email.com" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone (with country code) *</label>
+          <input class="form-control" id="f-phone" placeholder="+919876543210" required>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Registration Expiry Date *</label>
+        <input class="form-control" id="f-expiry" type="date" required>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="save-btn">Save Vehicle</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Issue Challan Confirm -->
+<div class="modal-bg" id="challan-modal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-hd">
+      <h3>Issue Challan</h3>
+      <button class="modal-close" onclick="closeChallanModal()">✕</button>
+    </div>
+    <p style="font-size:13.5px;color:var(--text-sub);margin-bottom:16px">
+      Issue a traffic challan for expired registration to the owner of <strong id="challan-plate" style="font-family:'Courier New',monospace"></strong>?
+    </p>
+    <div id="challan-result" style="margin-bottom:12px"></div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closeChallanModal()">Close</button>
+      <button class="btn btn-danger" id="confirm-challan-btn" onclick="confirmChallan()">Issue Challan</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/api.js"></script>
+<script>
+let vehicles = [];
+let editPlate = null;
+let challanTarget = null;
+
+async function loadVehicles() {
+  const search      = document.getElementById('search').value.trim();
+  const expiredOnly = document.getElementById('expired-only').checked;
+  let url = `/vehicles/?limit=500`;
+  if (search)      url += `&search=${encodeURIComponent(search)}`;
+  if (expiredOnly) url += `&expired_only=true`;
+  try {
+    vehicles = await API.get(url);
+    renderTable();
+  } catch(e) { toast('Failed to load vehicles: ' + e.message, 'err'); }
+}
+
+function renderTable() {
+  const tbody = document.getElementById('vehicles-tbody');
+  document.getElementById('total-count').textContent = vehicles.length + ' vehicle' + (vehicles.length !== 1 ? 's' : '');
+  if (!vehicles.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty">
+      <div class="ico">🚗</div><h4>No vehicles found</h4>
+      <p>Add a vehicle or adjust your search filter</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = vehicles.map(v => {
+    const expiryDisplay = fmt_date(v.expiry_date);
+    const daysInfo = v.is_expired
+      ? `<small style="color:var(--danger);font-size:11px">${Math.abs(v.days_left)} days ago</small>`
+      : v.days_left <= 30
+        ? `<small style="color:var(--warning);font-size:11px">${v.days_left} days left</small>`
+        : '';
+    return `<tr>
+      <td><span class="plate">${v.plate_number}</span></td>
+      <td>
+        <strong>${v.owner_name}</strong><br>
+        <small style="color:var(--text-muted)">${v.owner_email}</small>
+      </td>
+      <td style="font-size:13px;white-space:nowrap">${v.owner_phone}</td>
+      <td>${badge(v.vehicle_type, 'b-blue')}</td>
+      <td>
+        <span style="white-space:nowrap">${expiryDisplay}</span><br>
+        ${daysInfo}
+      </td>
+      <td>${status_badge(v.is_expired)}</td>
+      <td>
+        <div class="actions">
+          <button class="btn-icon" title="Edit" onclick="openEditModal('${v.plate_number}')">✏️</button>
+          ${v.is_expired
+            ? `<button class="btn btn-sm btn-danger" onclick="openChallanModal('${v.plate_number}')">Issue Challan</button>`
+            : ''}
+          <button class="btn-icon" title="Delete" onclick="deleteVehicle('${v.plate_number}')">🗑️</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openAddModal() {
+  editPlate = null;
+  document.getElementById('modal-title').textContent = 'Add Vehicle';
+  document.getElementById('vehicle-form').reset();
+  document.getElementById('f-plate').disabled = false;
+  document.getElementById('f-plate').focus();
+  document.getElementById('vehicle-modal').classList.add('open');
+}
+
+function openEditModal(plate) {
+  const v = vehicles.find(x => x.plate_number === plate);
+  if (!v) return;
+  editPlate = plate;
+  document.getElementById('modal-title').textContent = 'Edit Vehicle';
+  document.getElementById('f-plate').value    = v.plate_number;
+  document.getElementById('f-plate').disabled = true;
+  document.getElementById('f-name').value     = v.owner_name;
+  document.getElementById('f-email').value    = v.owner_email;
+  document.getElementById('f-phone').value    = v.owner_phone;
+  document.getElementById('f-expiry').value   = v.expiry_date;
+  document.getElementById('f-type').value     = v.vehicle_type;
+  document.getElementById('vehicle-modal').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('vehicle-modal').classList.remove('open');
+}
+
+async function saveVehicle(e) {
+  e.preventDefault();
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  const body = {
+    plate_number: document.getElementById('f-plate').value.trim().toUpperCase().replace(/[\s\-]/g, ''),
+    owner_name:   document.getElementById('f-name').value.trim(),
+    owner_email:  document.getElementById('f-email').value.trim(),
+    owner_phone:  document.getElementById('f-phone').value.trim(),
+    expiry_date:  document.getElementById('f-expiry').value,
+    vehicle_type: document.getElementById('f-type').value,
+  };
+  try {
+    if (editPlate) {
+      await API.put(`/vehicles/${editPlate}`, body);
+      toast('Vehicle updated successfully!', 'ok');
+    } else {
+      await API.post('/vehicles/', body);
+      toast('Vehicle registered successfully!', 'ok');
+    }
+    closeModal();
+    loadVehicles();
+  } catch(err) {
+    toast('Error: ' + err.message, 'err');
+  }
+  btn.disabled = false; btn.textContent = 'Save Vehicle';
+}
+
+async function deleteVehicle(plate) {
+  if (!confirm(`Delete vehicle ${plate}?\nThis will permanently remove the record.`)) return;
+  try {
+    await API.delete(`/vehicles/${plate}`);
+    toast('Vehicle deleted', 'ok');
+    loadVehicles();
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+function openChallanModal(plate) {
+  challanTarget = plate;
+  document.getElementById('challan-plate').textContent = plate;
+  document.getElementById('challan-result').innerHTML  = '';
+  document.getElementById('confirm-challan-btn').style.display = '';
+  document.getElementById('confirm-challan-btn').disabled = false;
+  document.getElementById('confirm-challan-btn').textContent = 'Issue Challan';
+  document.getElementById('challan-modal').classList.add('open');
+}
+
+function closeChallanModal() {
+  document.getElementById('challan-modal').classList.remove('open');
+  challanTarget = null;
+}
+
+async function confirmChallan() {
+  if (!challanTarget) return;
+  const btn = document.getElementById('confirm-challan-btn');
+  btn.disabled = true; btn.textContent = 'Issuing…';
+  try {
+    const r = await API.post(`/challans/issue/${challanTarget}`);
+    const alreadyToday = r.status === 'ALREADY_CHALLAN_TODAY';
+    document.getElementById('challan-result').innerHTML =
+      `<div class="result-ok">
+        ${alreadyToday
+          ? `⚠️ Challan #${r.challan_id} was already issued today`
+          : `✅ Challan #${r.challan_id} issued! SMS: ${r.sms_sent ? '✅' : '❌'} | Email: ${r.email_sent ? '✅' : '❌'}`}
+      </div>`;
+    btn.style.display = 'none';
+    if (!alreadyToday) toast('Challan issued successfully!', 'ok');
+    loadVehicles();
+  } catch(e) {
+    document.getElementById('challan-result').innerHTML =
+      `<div class="result-err">❌ ${e.message}</div>`;
+    btn.disabled = false; btn.textContent = 'Issue Challan';
+  }
+}
+
+function exportCSV() {
+  if (!vehicles.length) { toast('No data to export', 'inf'); return; }
+  const headers = ['Plate','Owner','Email','Phone','Type','Expiry','Status'];
+  const rows = vehicles.map(v => [
+    v.plate_number, v.owner_name, v.owner_email, v.owner_phone,
+    v.vehicle_type, v.expiry_date, v.is_expired ? 'Expired' : 'Valid'
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(x => `"${x}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = 'vehicles.csv';
+  a.click();
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('overlay').classList.toggle('open');
+}
+
+document.addEventListener('DOMContentLoaded', loadVehicles);
+</script>
+</body>
+</html>

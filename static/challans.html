@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Challans — Vehicle Expiry System</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<button class="hamburger" onclick="toggleSidebar()" title="Menu">☰</button>
+<div class="sidebar-overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">🚔</div>
+    <h1>Vehicle Expiry<br>Enforcement System</h1>
+    <small>Traffic Authority Portal</small>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-label">Main</div>
+    <a href="/" class="nav-link"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/vehicles" class="nav-link"><span class="nav-icon">🚗</span> Vehicles</a>
+    <a href="/challans" class="nav-link"><span class="nav-icon">📋</span> Challans</a>
+    <a href="/camera" class="nav-link"><span class="nav-icon">📷</span> Live Camera</a>
+    <div class="nav-label">Quick Links</div>
+    <a href="/docs" class="nav-link" target="_blank"><span class="nav-icon">📖</span> API Docs</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="status-pill"><div class="dot"></div> System Online</div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <h2>📋 Challans</h2>
+    <div class="topbar-right">
+      <span id="challan-count" class="badge b-blue">—</span>
+      <button class="btn btn-outline btn-sm" onclick="loadChallans()">⟳ Refresh</button>
+      <button class="btn btn-outline btn-sm" onclick="exportCSV()">⬇ Export CSV</button>
+    </div>
+  </div>
+
+  <div class="page">
+
+    <!-- Summary cards -->
+    <div class="stats-grid" style="grid-template-columns:repeat(4,1fr)">
+      <div class="stat-card s-indigo">
+        <div class="stat-icon">📋</div>
+        <div class="stat-info"><div class="stat-val" id="s-total">—</div><div class="stat-lbl">Total Challans</div></div>
+      </div>
+      <div class="stat-card s-red">
+        <div class="stat-icon">💸</div>
+        <div class="stat-info"><div class="stat-val" id="s-unpaid">—</div><div class="stat-lbl">Unpaid</div></div>
+      </div>
+      <div class="stat-card s-green">
+        <div class="stat-icon">✅</div>
+        <div class="stat-info"><div class="stat-val" id="s-paid">—</div><div class="stat-lbl">Paid</div></div>
+      </div>
+      <div class="stat-card s-yellow">
+        <div class="stat-icon">💰</div>
+        <div class="stat-info"><div class="stat-val" id="s-pending-amt">—</div><div class="stat-lbl">Pending Fine</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>All Challans</h3></div>
+      <div class="card-body" style="padding-bottom:0">
+        <div class="search-bar">
+          <div class="search-wrap">
+            <span class="search-ico">🔍</span>
+            <input class="form-control" id="search-plate" placeholder="Search by plate number…" oninput="debounce(loadChallans,400)()">
+          </div>
+          <input class="form-control" id="date-from" type="date" style="max-width:148px" onchange="loadChallans()" title="From date">
+          <input class="form-control" id="date-to"   type="date" style="max-width:148px" onchange="loadChallans()" title="To date">
+          <select class="form-control" id="paid-filter" style="max-width:130px" onchange="loadChallans()">
+            <option value="">All Status</option>
+            <option value="false">Unpaid</option>
+            <option value="true">Paid</option>
+          </select>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#ID</th><th>Plate</th><th>Owner</th><th>Issue Date</th>
+              <th>Reg. Expired</th><th>Amount</th><th>Notified</th><th>Payment</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="challans-tbody">
+            <tr><td colspan="9"><div class="empty"><div class="spinner" style="margin:auto"></div></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-bg" id="detail-modal">
+  <div class="modal" style="max-width:500px">
+    <div class="modal-hd">
+      <h3>Challan Details</h3>
+      <button class="modal-close" onclick="closeDetail()">✕</button>
+    </div>
+    <div id="detail-body"></div>
+    <div class="modal-foot">
+      <button class="btn btn-outline" onclick="closeDetail()">Close</button>
+      <button class="btn btn-success" id="btn-mark-paid" onclick="markPaid()">✓ Mark as Paid</button>
+      <a class="btn btn-primary" id="btn-pdf" href="#" target="_blank">⬇ PDF</a>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/api.js"></script>
+<script>
+let challans = [];
+let detailId = null;
+
+async function loadChallans() {
+  let url = `/challans/?limit=500`;
+  const plate = document.getElementById('search-plate').value.trim();
+  const df    = document.getElementById('date-from').value;
+  const dt    = document.getElementById('date-to').value;
+  const paid  = document.getElementById('paid-filter').value;
+  if (plate) url += `&plate=${encodeURIComponent(plate)}`;
+  if (df)    url += `&date_from=${df}`;
+  if (dt)    url += `&date_to=${dt}`;
+  if (paid !== '') url += `&paid=${paid}`;
+  try {
+    challans = await API.get(url);
+    renderTable();
+    updateSummary();
+  } catch(e) { toast('Failed to load challans: ' + e.message, 'err'); }
+}
+
+function updateSummary() {
+  const total   = challans.length;
+  const paidCnt = challans.filter(c => c.paid).length;
+  const unpaid  = total - paidCnt;
+  const pending = challans.filter(c => !c.paid).reduce((s, c) => s + c.amount, 0);
+  document.getElementById('s-total').textContent       = total;
+  document.getElementById('s-unpaid').textContent      = unpaid;
+  document.getElementById('s-paid').textContent        = paidCnt;
+  document.getElementById('s-pending-amt').textContent = fmt_money(pending);
+  document.getElementById('challan-count').textContent = total + ' records';
+}
+
+function renderTable() {
+  const tbody = document.getElementById('challans-tbody');
+  if (!challans.length) {
+    tbody.innerHTML = `<tr><td colspan="9"><div class="empty">
+      <div class="ico">📋</div><h4>No challans found</h4>
+      <p>Try adjusting your filters or date range</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = challans.map(c => `
+    <tr>
+      <td><strong>#${c.id}</strong></td>
+      <td><span class="plate">${c.plate_number}</span></td>
+      <td>
+        <strong>${c.owner_name}</strong><br>
+        <small style="color:var(--text-muted)">${c.owner_phone}</small>
+      </td>
+      <td style="white-space:nowrap">${fmt_date(c.issue_date)}</td>
+      <td style="white-space:nowrap;color:var(--danger);font-size:12.5px">${fmt_date(c.expiry_date)}</td>
+      <td class="money" style="white-space:nowrap">${fmt_money(c.amount)}</td>
+      <td style="white-space:nowrap">
+        <span title="${c.sms_sent ? 'SMS Sent' : 'SMS Not Sent'}" style="${c.sms_sent ? '' : 'opacity:.35'}">📱</span>
+        <span title="${c.email_sent ? 'Email Sent' : 'Email Not Sent'}" style="${c.email_sent ? '' : 'opacity:.35'}">📧</span>
+      </td>
+      <td>${paid_badge(c.paid)}</td>
+      <td>
+        <div class="actions">
+          <button class="btn-icon" title="View Details" onclick="openDetail(${c.id})">👁️</button>
+          <a class="btn-icon" title="Download PDF" href="/api/challans/${c.id}/pdf" target="_blank">📄</a>
+          ${!c.paid ? `<button class="btn btn-sm btn-success" onclick="quickPaid(${c.id})">✓ Paid</button>` : ''}
+          <button class="btn-icon" title="Delete" onclick="deleteChallan(${c.id})" style="color:var(--danger)">🗑️</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function openDetail(id) {
+  const c = challans.find(x => x.id === id);
+  if (!c) return;
+  detailId = id;
+  document.getElementById('btn-pdf').href = `/api/challans/${id}/pdf`;
+  document.getElementById('btn-mark-paid').style.display = c.paid ? 'none' : '';
+  document.getElementById('detail-body').innerHTML = `
+    <div class="detail-grid">
+      <div class="detail-item"><div class="detail-lbl">Challan ID</div><div class="detail-val"><strong>#${c.id}</strong></div></div>
+      <div class="detail-item"><div class="detail-lbl">Issue Date</div><div class="detail-val">${fmt_date(c.issue_date)}</div></div>
+      <div class="detail-item"><div class="detail-lbl">Plate Number</div><div class="detail-val"><span class="plate">${c.plate_number}</span></div></div>
+      <div class="detail-item"><div class="detail-lbl">Fine Amount</div><div class="detail-val money">${fmt_money(c.amount)}</div></div>
+      <div class="detail-item"><div class="detail-lbl">Owner Name</div><div class="detail-val">${c.owner_name}</div></div>
+      <div class="detail-item"><div class="detail-lbl">Reg. Expired On</div><div class="detail-val" style="color:var(--danger)">${fmt_date(c.expiry_date)}</div></div>
+      <div class="detail-item"><div class="detail-lbl">Phone</div><div class="detail-val">${c.owner_phone}</div></div>
+      <div class="detail-item"><div class="detail-lbl">Email</div><div class="detail-val" style="font-size:13px">${c.owner_email}</div></div>
+      <div class="detail-item full"><div class="detail-lbl">Violation</div><div class="detail-val">${c.reason}</div></div>
+      <div class="detail-item"><div class="detail-lbl">SMS Sent</div><div class="detail-val">${c.sms_sent ? '✅ Yes' : '❌ No'}</div></div>
+      <div class="detail-item"><div class="detail-lbl">Email Sent</div><div class="detail-val">${c.email_sent ? '✅ Yes' : '❌ No'}</div></div>
+      <div class="detail-item full"><div class="detail-lbl">Payment Status</div><div class="detail-val">${paid_badge(c.paid)}</div></div>
+    </div>`;
+  document.getElementById('detail-modal').classList.add('open');
+}
+
+function closeDetail() {
+  document.getElementById('detail-modal').classList.remove('open');
+  detailId = null;
+}
+
+async function markPaid() {
+  if (!detailId) return;
+  try {
+    await API.patch(`/challans/${detailId}/mark-paid`);
+    toast('Marked as paid!', 'ok');
+    closeDetail();
+    loadChallans();
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+async function quickPaid(id) {
+  try {
+    await API.patch(`/challans/${id}/mark-paid`);
+    toast('Marked as paid!', 'ok');
+    loadChallans();
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+async function deleteChallan(id) {
+  if (!confirm('Delete this challan permanently? This cannot be undone.')) return;
+  try {
+    await API.delete(`/challans/${id}`);
+    toast('Challan deleted', 'ok');
+    loadChallans();
+  } catch(e) { toast(e.message, 'err'); }
+}
+
+function exportCSV() {
+  if (!challans.length) { toast('No data to export', 'inf'); return; }
+  const h = ['ID','Plate','Owner','Phone','Email','Issue Date','Expiry Date','Amount','Paid','SMS','Email Sent'];
+  const rows = challans.map(c => [
+    c.id, c.plate_number, c.owner_name, c.owner_phone, c.owner_email,
+    c.issue_date, c.expiry_date, c.amount, c.paid, c.sms_sent, c.email_sent
+  ]);
+  const csv = [h, ...rows].map(r => r.map(x => `"${x}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = 'challans.csv';
+  a.click();
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('overlay').classList.toggle('open');
+}
+
+document.addEventListener('DOMContentLoaded', loadChallans);
+</script>
+</body>
+</html>

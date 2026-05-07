@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Camera — Vehicle Expiry System</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<button class="hamburger" onclick="toggleSidebar()" title="Menu">☰</button>
+<div class="sidebar-overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">🚔</div>
+    <h1>Vehicle Expiry<br>Enforcement System</h1>
+    <small>Traffic Authority Portal</small>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-label">Main</div>
+    <a href="/" class="nav-link"><span class="nav-icon">📊</span> Dashboard</a>
+    <a href="/vehicles" class="nav-link"><span class="nav-icon">🚗</span> Vehicles</a>
+    <a href="/challans" class="nav-link"><span class="nav-icon">📋</span> Challans</a>
+    <a href="/camera" class="nav-link"><span class="nav-icon">📷</span> Live Camera</a>
+    <div class="nav-label">Quick Links</div>
+    <a href="/docs" class="nav-link" target="_blank"><span class="nav-icon">📖</span> API Docs</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="status-pill"><div class="dot"></div> System Online</div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <h2>📷 Live Camera — Plate Detection</h2>
+    <div class="topbar-right">
+      <select class="form-control" id="cam-type" style="max-width:160px" onchange="toggleSource()">
+        <option value="laptop">💻 Laptop Webcam</option>
+        <option value="phone">📱 Phone Camera</option>
+      </select>
+      <input class="form-control" id="phone-url" placeholder="http://192.168.1.x:8080/video"
+             style="max-width:240px;display:none">
+      <button class="btn btn-success" id="btn-start" onclick="startCam()">▶ Start</button>
+      <button class="btn btn-danger"  id="btn-stop"  onclick="stopCam()" style="display:none">⏹ Stop</button>
+      <button class="btn btn-outline" onclick="clearDetections()" title="Clear detection log">🗑 Clear</button>
+    </div>
+  </div>
+
+  <div class="page" style="padding-top:14px">
+    <div class="cam-layout">
+
+      <!-- Video feed -->
+      <div class="cam-box" id="cam-box">
+        <div class="cam-scan-line" id="scan-line" style="display:none"></div>
+        <div class="cam-overlay">
+          <span class="cam-badge" id="live-badge">⏸ Stopped</span>
+          <span class="cam-badge" id="detect-count">0 detections</span>
+        </div>
+        <div class="no-cam-msg" id="no-cam">
+          <div class="ico">📷</div>
+          <h4>Camera not started</h4>
+          <p>Select a source and click <strong>Start</strong> to begin live plate detection</p>
+        </div>
+        <img id="cam-img" src="" style="display:none" onerror="onCamError()">
+      </div>
+
+      <!-- Right panel -->
+      <div style="display:flex;flex-direction:column;gap:14px;overflow:hidden;min-height:0">
+
+        <!-- Detection log -->
+        <div class="card" style="margin:0;flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0">
+          <div class="card-head" style="flex-shrink:0">
+            <h3>🎯 Detection Log</h3>
+            <span id="det-count-badge" class="badge b-blue">0</span>
+          </div>
+          <div class="panel-scroll" id="detection-list" style="padding:10px;flex:1;min-height:0">
+            <div class="no-cam-msg" style="padding:16px">
+              <div class="ico" style="font-size:32px">🎯</div>
+              <p style="font-size:13px">Detected plates will appear here</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stats mini -->
+        <div class="card" style="margin:0;flex-shrink:0">
+          <div class="card-body" style="padding:14px">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center">
+              <div style="padding:8px;background:#f8fafc;border-radius:9px">
+                <div style="font-size:22px;font-weight:900;color:var(--text)" id="cnt-total">0</div>
+                <div style="font-size:10.5px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px">Total</div>
+              </div>
+              <div style="padding:8px;background:#fff0f0;border-radius:9px">
+                <div style="font-size:22px;font-weight:900;color:var(--danger)" id="cnt-challan">0</div>
+                <div style="font-size:10.5px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px">Challaned</div>
+              </div>
+              <div style="padding:8px;background:#f0fdf8;border-radius:9px">
+                <div style="font-size:22px;font-weight:900;color:var(--success)" id="cnt-valid">0</div>
+                <div style="font-size:10.5px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px">Valid</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/api.js"></script>
+<script>
+let running   = false;
+let pollTimer = null;
+let detections = [];
+let counts = { total: 0, challan: 0, valid: 0 };
+
+function toggleSource() {
+  const isPhone = document.getElementById('cam-type').value === 'phone';
+  document.getElementById('phone-url').style.display = isPhone ? '' : 'none';
+}
+
+function getSource() {
+  const type = document.getElementById('cam-type').value;
+  if (type === 'phone') {
+    const url = document.getElementById('phone-url').value.trim();
+    if (!url) { toast('Enter your phone camera URL first', 'err'); return null; }
+    return url;
+  }
+  return '0';
+}
+
+async function startCam() {
+  const source = getSource();
+  if (source === null) return;
+  const btn = document.getElementById('btn-start');
+  btn.disabled = true; btn.textContent = 'Starting…';
+  try {
+    const res = await API.post('/camera/start', { source });
+    if (!res.success) {
+      toast('Could not open camera: ' + (res.error || 'Check your connection'), 'err');
+      btn.disabled = false; btn.textContent = '▶ Start';
+      return;
+    }
+  } catch(e) {
+    toast('Error starting camera: ' + e.message, 'err');
+    btn.disabled = false; btn.textContent = '▶ Start';
+    return;
+  }
+
+  running = true;
+  const img = document.getElementById('cam-img');
+  img.src = '/api/camera/stream?' + Date.now();
+  img.style.display = 'block';
+  document.getElementById('no-cam').style.display      = 'none';
+  document.getElementById('scan-line').style.display   = 'block';
+  document.getElementById('live-badge').textContent    = '🔴 LIVE';
+  document.getElementById('live-badge').className      = 'cam-badge live';
+  document.getElementById('btn-start').style.display   = 'none';
+  document.getElementById('btn-stop').style.display    = '';
+  toast('Camera started!', 'ok');
+
+  pollTimer = setInterval(pollDetections, 2000);
+}
+
+async function stopCam() {
+  running = false;
+  clearInterval(pollTimer);
+  await API.post('/camera/stop').catch(() => {});
+  const img = document.getElementById('cam-img');
+  img.src = '';
+  img.style.display = 'none';
+  document.getElementById('no-cam').style.display    = 'block';
+  document.getElementById('scan-line').style.display = 'none';
+  document.getElementById('live-badge').textContent  = '⏸ Stopped';
+  document.getElementById('live-badge').className    = 'cam-badge';
+  document.getElementById('btn-start').style.display = '';
+  document.getElementById('btn-start').disabled      = false;
+  document.getElementById('btn-start').textContent   = '▶ Start';
+  document.getElementById('btn-stop').style.display  = 'none';
+  toast('Camera stopped', 'inf');
+}
+
+function onCamError() {
+  if (running) toast('Camera stream interrupted — check connection', 'err');
+}
+
+async function pollDetections() {
+  try {
+    const fresh = await API.get('/camera/detections');
+    const existing = new Set(detections.map(d => d.plate + d.time));
+    const newOnes  = fresh.filter(d => !existing.has(d.plate + d.time));
+    if (newOnes.length) {
+      detections = [...newOnes, ...detections].slice(0, 50);
+      newOnes.forEach(d => {
+        counts.total++;
+        if (d.status === 'CHALLAN_ISSUED') counts.challan++;
+        else if (d.status === 'VALID')       counts.valid++;
+      });
+      renderDetections();
+    }
+    document.getElementById('detect-count').textContent = counts.total + ' detection' + (counts.total !== 1 ? 's' : '');
+  } catch(e) {}
+}
+
+function renderDetections() {
+  const list = document.getElementById('detection-list');
+  document.getElementById('det-count-badge').textContent = detections.length;
+  document.getElementById('cnt-total').textContent   = counts.total;
+  document.getElementById('cnt-challan').textContent = counts.challan;
+  document.getElementById('cnt-valid').textContent   = counts.valid;
+
+  if (!detections.length) {
+    list.innerHTML = `<div class="no-cam-msg" style="padding:16px">
+      <div class="ico" style="font-size:32px">🎯</div>
+      <p style="font-size:13px">Detected plates will appear here</p></div>`;
+    return;
+  }
+
+  list.innerHTML = detections.map(d => {
+    const cls   = d.status === 'CHALLAN_ISSUED' ? 'challan' : d.status === 'VALID' ? 'valid' : 'notfound';
+    const label = d.status === 'CHALLAN_ISSUED'
+      ? '<span style="color:var(--danger);font-weight:700">🚨 CHALLAN ISSUED</span>'
+      : d.status === 'VALID'
+        ? '<span style="color:var(--success);font-weight:600">✅ Valid</span>'
+        : '<span style="color:var(--text-muted)">❔ Not in database</span>';
+    const link = d.challan_id
+      ? `<a class="dlink" href="/challans">View Challan #${d.challan_id} →</a>`
+      : '';
+    return `
+      <div class="dcard ${cls}">
+        <div class="dplate">${d.plate}</div>
+        <div class="dmeta">${label} &nbsp;·&nbsp; ${d.time}</div>
+        ${link}
+      </div>`;
+  }).join('');
+}
+
+function clearDetections() {
+  detections = [];
+  counts = { total: 0, challan: 0, valid: 0 };
+  renderDetections();
+  document.getElementById('detect-count').textContent = '0 detections';
+  document.getElementById('det-count-badge').textContent = '0';
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('overlay').classList.toggle('open');
+}
+
+// Auto-fill camera source from config, then check if already running
+API.get('/camera/config').then(cfg => {
+  if (cfg.is_phone) {
+    document.getElementById('cam-type').value = 'phone';
+    document.getElementById('phone-url').style.display = '';
+    document.getElementById('phone-url').value = cfg.source;
+  }
+  return API.get('/camera/status');
+}).then(s => {
+  if (s && s.running) startCam();
+}).catch(() => {});
+</script>
+</body>
+</html>
